@@ -1,209 +1,325 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+import os
+import io
+import uuid
+import hashlib
+import hmac
+import struct
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Any, Optional
+
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
 import numpy as np
 from PIL import Image
-import io, uuid, hashlib, hmac, struct, os, gc
-from pathlib import Path
-import uvicorn
-from scipy.ndimage import convolve
+from scipy.ndimage import convolve, sobel
+from skimage.filters import threshold_otsu
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.hmac import HMAC
+from cryptography.hazmat.backends import default_backend
+import motor.motor_asyncio
+from bson import ObjectId
+
 from evaluator import StegoEvaluator
 from ranking import AlgorithmRanker
-from existing_models import (
-    MSBModel, DCTJStegModel, DWTHaarModel
-)
+from existing_models import MSBModel, DCTJStegModel, DWTHaarModel
 
-app = FastAPI(title="Adaptive Pixel Steganography with Edge Preservation for Secure Image Communication")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# ---------- Configuration ----------
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
+DB_NAME = "stego_db"
+MAX_FILE_SIZE_MB = 16
+TTL_HOURS = 24
+MAGIC = 0x53544547
+HEADER_SIZE = 84  # 4+4+12+32+32
 
-# Ensure directories exist relative to this file's location
+# Directories for local fallback
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
 GALLERY_DIR = BASE_DIR / "gallery"
 UPLOAD_DIR.mkdir(exist_ok=True)
 GALLERY_DIR.mkdir(exist_ok=True)
 
+# ---------- FastAPI App ----------
+app = FastAPI(title="KRISHNA Steganography System")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount static files
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 app.mount("/gallery", StaticFiles(directory=str(GALLERY_DIR)), name="gallery")
 
-MAGIC, HEADER_SIZE, THRESHOLD = 0x53544547, 72, 50
-BLUR = np.array([[1,2,1],[2,4,2],[1,2,1]], dtype=np.float32) / 16
+# ---------- MongoDB Setup ----------
+client = None
+db = None
+fs = None
 
-class StegoSystem:
-    def _edge_mask(self, img):
-        green = img[:,:,1] & 0xFE
-        gray = green.astype(np.float32)
-        smooth = convolve(gray, BLUR, mode="reflect")
-        sx = convolve(smooth, [[-1,0,1],[-2,0,2],[-1,0,1]], mode="reflect")
-        sy = convolve(smooth, [[-1,-2,-1],[0,0,0],[1,2,1]], mode="reflect")
-        return np.sqrt(sx*sx + sy*sy) > THRESHOLD
+async def init_db():
+    global client, db, fs
+    try:
+        client = motor.motor_asyncio.AsyncIOMotorClient(MONGODB_URI, serverSelectionTimeoutMS=2000)
+        await client.admin.command('ping')
+        db = client[DB_NAME]
+        from motor.motor_asyncio import AsyncIOMotorGridFSBucket
+        fs = AsyncIOMotorGridFSBucket(db)
+        await db["fs.files"].create_index([("uploadDate", 1)], expireAfterSeconds=TTL_HOURS * 3600)
+        print("Connected to MongoDB successfully.")
+    except Exception as e:
+        print(f"MongoDB connection failed: {e}. Falling back to local storage.")
+        client = None
+        db = None
+        fs = None
 
-    def _permute(self, password, n):
-        seed = int.from_bytes(hashlib.sha256(password.encode()).digest()[:4], "big")
-        rng = np.random.RandomState(seed)
-        p = list(range(n))
-        for i in range(n-1,0, -1):
-            j = rng.randint(0, i+1)
-            p[i], p[j] = p[j], p[i]
-        return p
+@app.on_event("startup")
+async def startup_event():
+    await init_db()
 
-    def embed(self, img, payload_bytes, password):
-        edges = np.argwhere(self._edge_mask(img))
-        if len(edges) == 0:
-            h, w, _ = img.shape
-            edges = np.array([(i, j) for i in range(h) for j in range(w)])
-        header = struct.pack(">II", MAGIC, len(payload_bytes)) + \
-                 hashlib.sha256(payload_bytes).digest() + \
-                 hmac.new(hashlib.sha256(password.encode()).digest(), 
-                          payload_bytes + hashlib.sha256(payload_bytes).digest(), 
-                          hashlib.sha256).digest()
+# ---------- In‑Memory Task Store ----------
+tasks: Dict[str, Dict[str, Any]] = {}
+
+# ---------- Crypto Helpers ----------
+def derive_key(password: str) -> bytes:
+    return hashlib.sha256(password.encode()).digest()
+
+def aes_gcm_encrypt(plaintext: bytes, key: bytes) -> tuple[bytes, bytes, bytes]:
+    nonce = os.urandom(12)
+    cipher = Cipher(algorithms.AES(key), modes.GCM(nonce), backend=default_backend())
+    encryptor = cipher.encryptor()
+    ciphertext = encryptor.update(plaintext) + encryptor.finalize()
+    return nonce, ciphertext, encryptor.tag
+
+def aes_gcm_decrypt(nonce: bytes, ciphertext: bytes, tag: bytes, key: bytes) -> bytes:
+    cipher = Cipher(algorithms.AES(key), modes.GCM(nonce, tag), backend=default_backend())
+    decryptor = cipher.decryptor()
+    return decryptor.update(ciphertext) + decryptor.finalize()
+
+def build_header(ciphertext: bytes, nonce: bytes, tag: bytes, key: bytes) -> bytes:
+    payload = ciphertext + tag
+    magic = struct.pack(">I", MAGIC)
+    length = struct.pack(">I", len(payload))
+    hash_val = hashlib.sha256(payload).digest()
+    h = HMAC(key, hashes.SHA256(), backend=default_backend())
+    h.update(payload + hash_val)
+    mac = h.finalize()
+    return magic + length + nonce + hash_val + mac
+
+def verify_and_decrypt(data: bytes, key: bytes) -> bytes:
+    if len(data) < HEADER_SIZE:
+        raise ValueError("Data too short for header.")
+    header = data[:HEADER_SIZE]
+    payload = data[HEADER_SIZE:]
+    magic, length = struct.unpack(">II", header[:8])
+    if magic != MAGIC or length != len(payload):
+        raise ValueError("Invalid header magic or length.")
+    nonce = header[8:20]
+    stored_hash = header[20:52]
+    stored_mac = header[52:84]
+    computed_hash = hashlib.sha256(payload).digest()
+    if not hmac.compare_digest(stored_hash, computed_hash):
+        raise ValueError("Payload hash mismatch.")
+    h = HMAC(key, hashes.SHA256(), backend=default_backend())
+    h.update(payload + computed_hash)
+    h.verify(stored_mac)
+    ciphertext = payload[:-16]
+    tag = payload[-16:]
+    return aes_gcm_decrypt(nonce, ciphertext, tag, key)
+
+# ---------- Otsu‑Sobel Edge Detection ----------
+def detect_edges_otsu_sobel(img: np.ndarray) -> np.ndarray:
+    green = img[:, :, 1].astype(np.float32) & 0xFE
+    blur_kernel = np.array([[1,2,1],[2,4,2],[1,2,1]], dtype=np.float32) / 16
+    smooth = convolve(green, blur_kernel, mode='reflect')
+    sx = sobel(smooth, axis=1, mode='reflect')
+    sy = sobel(smooth, axis=0, mode='reflect')
+    magnitude = np.sqrt(sx**2 + sy**2)
+    try:
+        thresh = threshold_otsu(magnitude)
+    except Exception:
+        thresh = 50.0
+    if thresh < 5:
+        thresh = 50.0
+    mask = magnitude > thresh
+    if np.sum(mask) == 0:
+        mask = np.ones_like(mask, dtype=bool)
+    return mask
+
+def fisher_yates_permutation(n: int, password: str) -> list:
+    seed = int.from_bytes(hashlib.sha256(password.encode()).digest()[:4], 'big')
+    rng = np.random.RandomState(seed)
+    arr = list(range(n))
+    for i in range(n-1, 0, -1):
+        j = rng.randint(0, i+1)
+        arr[i], arr[j] = arr[j], arr[i]
+    return arr
+
+# ---------- KRISHNA Core ----------
+class KRISHNA:
+    @staticmethod
+    def embed(cover: np.ndarray, msg: str, pwd: str) -> np.ndarray:
+        key = derive_key(pwd)
+        plaintext = msg.encode('utf-8')
+        nonce, ciphertext, tag = aes_gcm_encrypt(plaintext, key)
+        header = build_header(ciphertext, nonce, tag, key)
+        full_payload = header + ciphertext + tag
         bits = []
-        for b in (header + payload_bytes):
+        for b in full_payload:
             bits.extend((b >> i) & 1 for i in range(7, -1, -1))
-        if len(bits) > len(edges) * 3:
-            raise ValueError("Data exceeds capacity")
-        perm = self._permute(password, len(edges))
-        stego = img.copy()
-        k = 0
+        edge_mask = detect_edges_otsu_sobel(cover)
+        coords = np.argwhere(edge_mask)
+        if len(coords) == 0:
+            h, w, _ = cover.shape
+            coords = np.array([(i, j) for i in range(h) for j in range(w)])
+        if len(bits) > len(coords) * 3:
+            raise ValueError("Message exceeds capacity.")
+        perm = fisher_yates_permutation(len(coords), pwd)
+        stego = cover.copy()
+        bit_idx = 0
         for idx in perm:
-            if k >= len(bits): break
-            i, j = edges[idx]
-            for c in range(3):
-                if k >= len(bits): break
-                stego[i, j, c] = (stego[i, j, c] & 0xFE) | bits[k]
-                k += 1
+            if bit_idx >= len(bits): break
+            r, c = coords[idx]
+            for ch in range(3):
+                if bit_idx >= len(bits): break
+                stego[r, c, ch] = (stego[r, c, ch] & 0xFE) | bits[bit_idx]
+                bit_idx += 1
         return stego
 
-    def extract(self, img, password):
-        edges = np.argwhere(self._edge_mask(img))
-        perm = self._permute(password, len(edges))
+    @staticmethod
+    def extract(stego: np.ndarray, pwd: str) -> str:
+        key = derive_key(pwd)
+        edge_mask = detect_edges_otsu_sobel(stego)
+        coords = np.argwhere(edge_mask)
+        if len(coords) == 0:
+            h, w, _ = stego.shape
+            coords = np.array([(i, j) for i in range(h) for j in range(w)])
+        perm = fisher_yates_permutation(len(coords), pwd)
         bits = []
         for idx in perm:
-            i, j = edges[idx]
-            for c in range(3):
-                bits.append(img[i, j, c] & 1)
-        data = []
+            r, c = coords[idx]
+            for ch in range(3):
+                bits.append(stego[r, c, ch] & 1)
+        data = bytearray()
         for i in range(0, len(bits), 8):
             if i + 8 > len(bits): break
-            b = 0
+            byte = 0
             for j in range(8):
-                b = (b << 1) | bits[i + j]
-            data.append(b)
+                byte = (byte << 1) | bits[i+j]
+            data.append(byte)
         data = bytes(data)
-        magic, length = struct.unpack(">II", data[:8])
-        if magic != MAGIC:
-            raise ValueError("Invalid header or key")
-        return data[HEADER_SIZE:HEADER_SIZE + length]
+        plaintext = verify_and_decrypt(data, key)
+        return plaintext.decode('utf-8')
 
-stego_sys = StegoSystem()
-
-@app.get("/")
-@app.head("/")
-async def read_index():
-    return FileResponse(BASE_DIR.parent / "frontend" / "index.html")
-
-@app.post("/api/hide")
-async def hide(image: UploadFile = File(...), password: str = Form(...), message: str = Form(...)):
+# ---------- Background Task ----------
+async def run_embed_task(task_id: str, cover_arr: np.ndarray, message: str, password: str):
     try:
-        cover = Image.open(io.BytesIO(await image.read())).convert("RGB")
-        arr = np.array(cover)
-        payload_bytes = message.encode()
+        stego_arr = KRISHNA.embed(cover_arr, message, password)
+        our_metrics = StegoEvaluator.calculate_all_metrics(cover_arr, stego_arr, message.encode())
         
-        # 1. Process Our Model
-        our_stego = stego_sys.embed(arr, payload_bytes, password)
-        our_metrics = StegoEvaluator.calculate_all_metrics(arr, our_stego, payload_bytes)
+        # Save locally for immediate access
+        stego_filename = f"stego_{task_id}.png"
+        Image.fromarray(stego_arr).save(UPLOAD_DIR / stego_filename)
         
-        # Save our stego image immediately
-        stego_filename = f"stego_{uuid.uuid4().hex[:8]}.png"
-        Image.fromarray(our_stego).save(UPLOAD_DIR / stego_filename)
-        
-        # Gallery entry for our model
-        our_gallery_fname = f"gallery_KRISHNA_{uuid.uuid4().hex[:6]}.png"
-        Image.fromarray(our_stego).save(GALLERY_DIR / our_gallery_fname)
-        
-        leaderboard = [{"name": "KRISHNA (Prime‑Seq)", **our_metrics, "is_ours": True, "stego_url": f"/gallery/{our_gallery_fname}"}]
-        gallery_urls = [{"name": "KRISHNA (Prime‑Seq)", "url": f"/gallery/{our_gallery_fname}"}]
-        
-        # Clear our stego from RAM (keep only cover 'arr' for comparisons)
-        del our_stego
-        gc.collect()
-
         models = {
             "MSB (Most Significant Bit)": MSBModel,
             "DCT (JSteg)": DCTJStegModel,
             "DWT (Haar)": DWTHaarModel,
         }
-
-        for name, ModelClass in models.items():
+        leaderboard = [{"name": "KRISHNA (Adaptive Pixel)", **our_metrics, "is_ours": True}]
+        for name, Model in models.items():
             try:
-                # Process each model one by one and clear memory immediately
-                stego_arr = ModelClass.embed(arr, payload_bytes)
-                extracted = ModelClass.extract(stego_arr, len(payload_bytes))
-                metrics = StegoEvaluator.calculate_all_metrics(arr, stego_arr, payload_bytes, extracted)
-                
-                # Save to gallery immediately
-                fname = f"gallery_{name.replace(' ', '_').replace('(', '').replace(')', '')}_{uuid.uuid4().hex[:6]}.png"
-                Image.fromarray(stego_arr).save(GALLERY_DIR / fname)
-                
-                metrics.update({
-                    "name": name,
-                    "is_ours": False,
-                    "stego_url": f"/gallery/{fname}"
-                })
-                leaderboard.append(metrics)
-                gallery_urls.append({"name": name, "url": f"/gallery/{fname}"})
-                
-                # CRITICAL: Delete array and collect garbage
-                del stego_arr
-                gc.collect()
-            except Exception as e:
-                print(f"{name} failed: {e}")
-                leaderboard.append({"name": name, "is_ours": False, "psnr": 0, "ssim": 0, "snr": 0, "mse": 999, "capacity_bpp": 0, "fdm": 999, "epi": 0, "entropy_original": 0, "entropy_stego": 0, "sei": 0})
-
-        leaderboard.sort(key=lambda x: x.get("sei", 0), reverse=True)
-        for i, entry in enumerate(leaderboard, 1): entry["rank"] = i
+                stego = Model.embed(cover_arr, message.encode())
+                mets = StegoEvaluator.calculate_all_metrics(cover_arr, stego, message.encode())
+                mets.update({"name": name, "is_ours": False})
+                leaderboard.append(mets)
+            except: pass
 
         ranking = AlgorithmRanker.rank_algorithms(leaderboard)
         best_algo, recommendation = AlgorithmRanker.get_best_algorithm(leaderboard)
 
-        return {
-            "success": True,
-            "stego_url": f"/uploads/{stego_filename}",
-            "metrics": our_metrics,
-            "leaderboard": leaderboard,
-            "gallery": gallery_urls,
-            "ranking": ranking,
-            "best_algorithm": best_algo,
-            "recommendation": recommendation
+        # Upload to GridFS if available
+        file_id = stego_filename # fallback to filename as ID if fs is not available
+        if fs:
+            img_bytes = io.BytesIO()
+            Image.fromarray(stego_arr).save(img_bytes, format="PNG")
+            img_bytes.seek(0)
+            grid_id = await fs.upload_from_stream(
+                stego_filename, img_bytes, metadata={"task_id": task_id, "uploadDate": datetime.utcnow()}
+            )
+            file_id = str(grid_id)
+
+        tasks[task_id] = {
+            "status": "done",
+            "result": {
+                "file_id": file_id,
+                "metrics": our_metrics,
+                "leaderboard": leaderboard,
+                "ranking": ranking,
+                "best_algorithm": best_algo,
+                "recommendation": recommendation
+            }
         }
     except Exception as e:
-        raise HTTPException(400, str(e))
-    finally:
-        # Final cleanup
-        if 'arr' in locals(): del arr
-        gc.collect()
+        tasks[task_id] = {"status": "failed", "error": str(e)}
+
+# ---------- API Endpoints ----------
+@app.get("/")
+async def read_index():
+    return FileResponse(BASE_DIR.parent / "frontend" / "index.html")
+
+@app.post("/api/hide")
+async def hide(background_tasks: BackgroundTasks, image: UploadFile = File(...), message: str = Form(...), password: str = Form(...)):
+    contents = await image.read()
+    if len(contents) > MAX_FILE_SIZE_MB * 1024 * 1024:
+        raise HTTPException(400, "Image too large")
+    try:
+        cover = Image.open(io.BytesIO(contents)).convert("RGB")
+    except:
+        raise HTTPException(400, "Invalid image")
+    cover_arr = np.array(cover)
+    task_id = str(uuid.uuid4())
+    tasks[task_id] = {"status": "processing"}
+    background_tasks.add_task(run_embed_task, task_id, cover_arr, message, password)
+    return {"task_id": task_id}
+
+@app.get("/api/result/{task_id}")
+async def get_result(task_id: str):
+    if task_id not in tasks: raise HTTPException(404, "Task not found")
+    return tasks[task_id]
+
+@app.get("/api/image/{file_id}")
+async def get_image(file_id: str):
+    if fs:
+        try:
+            grid_out = await fs.open_download_stream(ObjectId(file_id))
+            contents = await grid_out.read()
+            return Response(content=contents, media_type="image/png")
+        except: pass
+    
+    # Fallback to local file
+    file_path = UPLOAD_DIR / file_id
+    if not file_id.endswith(".png"): file_path = UPLOAD_DIR / f"{file_id}.png"
+    if file_path.exists():
+        return FileResponse(file_path)
+    raise HTTPException(404, "Image not found")
 
 @app.post("/api/reveal")
 async def reveal(image: UploadFile = File(...), password: str = Form(...)):
     try:
-        img = Image.open(io.BytesIO(await image.read())).convert("RGB")
-        payload = stego_sys.extract(np.array(img), password)
-        try:
-            return {"success": True, "message": payload.decode('utf-8')}
-        except UnicodeDecodeError:
-            # Fallback for binary data or incorrect password resulting in garbage
-            return {"success": True, "message": f"[Binary Data]: {payload.hex()[:100]}..."}
+        contents = await image.read()
+        stego = Image.open(io.BytesIO(contents)).convert("RGB")
+        msg = KRISHNA.extract(np.array(stego), password)
+        return {"success": True, "message": msg}
     except Exception as e:
-        print(f"Reveal error: {e}")
         raise HTTPException(400, str(e))
 
+@app.get("/health")
+async def health(): return {"status": "ok"}
+
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8000))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

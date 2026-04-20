@@ -2,19 +2,14 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>Adaptive Pixel Steganography with Edge Preservation</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KRISHNA · Adaptive Pixel Steganography</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
-        * {
-            transition: all 0.2s ease;
-        }
-        body {
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-        }
-        /* Modern glassmorphism with softer blur */
+        * { transition: all 0.2s ease; }
+        body { font-family: 'Inter', system-ui, sans-serif; }
         .glass-modern {
             background: rgba(255, 255, 255, 0.7);
             backdrop-filter: blur(16px);
@@ -25,27 +20,18 @@
             background: rgba(15, 25, 35, 0.7);
             border-color: rgba(255, 255, 255, 0.08);
         }
-        /* Gradient borders and buttons */
         .btn-primary {
             background: linear-gradient(135deg, #3b82f6, #1e40af);
-            transition: transform 0.2s, box-shadow 0.2s;
         }
         .btn-primary:hover {
             transform: translateY(-2px);
             box-shadow: 0 12px 24px -8px rgba(59,130,246,0.4);
         }
-        .dropzone {
-            transition: all 0.2s ease;
-        }
         .dropzone.drag-over {
             background: rgba(59, 130, 246, 0.1);
             border-color: #3b82f6;
-            transform: scale(0.99);
         }
-        .metric-value {
-            font-feature-settings: "tnum";
-            font-variant-numeric: tabular-nums;
-        }
+        .metric-value { font-feature-settings: "tnum"; }
         .loading-spinner {
             border: 2px solid rgba(255,255,255,0.3);
             border-radius: 50%;
@@ -70,33 +56,8 @@
             from { transform: translateX(100%); opacity: 0; }
             to { transform: translateX(0); opacity: 1; }
         }
-        .image-zoom {
-            cursor: pointer;
-            transition: transform 0.2s;
-        }
-        .image-zoom:hover {
-            transform: scale(1.02);
-        }
-        /* Custom scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #e2e8f0;
-            border-radius: 10px;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #94a3b8;
-            border-radius: 10px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #64748b;
-        }
-        /* Smooth fade-in */
-        .fade-in {
-            animation: fadeIn 0.5s ease-out;
-        }
+        .image-zoom:hover { transform: scale(1.02); }
+        .fade-in { animation: fadeIn 0.5s ease-out; }
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
@@ -110,11 +71,11 @@
     <div class="flex justify-between items-center mb-8 flex-wrap gap-4">
         <div class="fade-in">
             <h1 class="text-3xl md:text-4xl font-black tracking-tight bg-gradient-to-r from-blue-700 to-indigo-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-indigo-300">
-                Adaptive Pixel Steganography
+                KRISHNA · Adaptive Pixel Steganography
             </h1>
-            <p class="text-slate-500 dark:text-slate-400 text-sm md:text-base mt-1">with Edge Preservation for Secure Image Communication</p>
+            <p class="text-slate-500 dark:text-slate-400 text-sm md:text-base mt-1">Edge‑Preserving · AES‑256‑GCM · Cloud‑Native</p>
         </div>
-        <button id="themeToggle" class="p-3 rounded-full glass-modern shadow-md text-xl hover:scale-105 transition">
+        <button id="themeToggle" class="p-3 rounded-full glass-modern shadow-md text-xl hover:scale-105">
             <i class="fas fa-moon dark:hidden"></i>
             <i class="fas fa-sun hidden dark:inline"></i>
         </button>
@@ -138,19 +99,17 @@
                 <textarea id="msg" class="w-full p-4 bg-white/50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-400 mb-4 text-sm" rows="3" placeholder="🔒 Secret message..."></textarea>
                 <div class="flex justify-between text-xs text-slate-400 mb-2">
                     <span><i class="fas fa-database"></i> Message size: <span id="msgSize">0</span> bytes</span>
-                    <span><i class="fas fa-microchip"></i> Est. capacity: <span id="capacityEstimate">—</span> bits/pixel</span>
+                    <span><i class="fas fa-microchip"></i> Est. capacity: <span id="capacityEstimate">—</span></span>
                 </div>
                 <input type="password" id="key" class="w-full p-4 bg-white/50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-400 mb-5" placeholder="🔑 Security key">
                 <button id="embedBtn" class="btn-primary w-full text-white font-bold py-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
                     <i class="fas fa-chart-line"></i> Run Analytics & Embed
                 </button>
                 
-                <!-- Enhanced Download Section -->
+                <!-- Download Section -->
                 <div id="downloadSection" class="hidden mt-6 p-5 bg-emerald-50/80 dark:bg-emerald-900/30 backdrop-blur-sm rounded-xl border border-emerald-200 dark:border-emerald-800">
                     <div class="flex items-center justify-between mb-3">
-                        <p class="text-emerald-700 dark:text-emerald-300 font-bold text-sm flex items-center gap-2">
-                            <i class="fas fa-check-circle"></i> Stego image ready
-                        </p>
+                        <p class="text-emerald-700 dark:text-emerald-300 font-bold text-sm"><i class="fas fa-check-circle"></i> Stego image ready</p>
                         <span id="stegoFileSize" class="text-xs text-slate-500 dark:text-slate-400 bg-white/50 px-2 py-0.5 rounded-full"></span>
                     </div>
                     <div class="relative group mb-4">
@@ -183,9 +142,8 @@
                         </button>
                     </div>
                     <div class="flex justify-between text-xs text-slate-500 dark:text-slate-400 border-t border-emerald-200 dark:border-emerald-800 pt-3 mt-1">
-                        <button id="copyImageBtn" class="hover:text-blue-600 transition"><i class="far fa-copy"></i> Copy to clipboard</button>
+                        <button id="copyImageBtn" class="hover:text-blue-600"><i class="far fa-copy"></i> Copy</button>
                         <span><i class="far fa-save"></i> Ctrl+S to save</span>
-                        <span><i class="fas fa-info-circle"></i> Right‑click → Save as</span>
                     </div>
                 </div>
             </div>
@@ -196,7 +154,7 @@
                     <i class="fas fa-key text-purple-500"></i>
                     <span class="bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">Extraction</span>
                 </h2>
-                <input type="file" id="stegoFile" class="w-full text-sm mb-4 bg-white/50 dark:bg-slate-800/50 rounded-xl border p-2" accept="image/png,image/jpeg,image/webp">
+                <input type="file" id="stegoFile" class="w-full text-sm mb-4 bg-white/50 dark:bg-slate-800/50 rounded-xl border p-2" accept="image/*">
                 <input type="password" id="extKey" class="w-full p-4 bg-white/50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-purple-400 mb-5" placeholder="🔑 Security key">
                 <button id="revealBtn" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold py-4 rounded-xl shadow-md transition flex items-center justify-center gap-2">
                     <i class="fas fa-unlock-alt"></i> Reveal Hidden Message
@@ -213,7 +171,7 @@
                 <p class="text-sm text-slate-400">Embed a secret to see real‑time metrics & comparison</p>
             </div>
             <div id="dashboard" class="hidden space-y-6">
-                <!-- Recommendation Card -->
+                <!-- Recommendation -->
                 <div class="glass-modern rounded-3xl p-5 bg-gradient-to-r from-amber-50 to-yellow-50 dark:from-amber-900/20 dark:to-yellow-900/20 border border-amber-200 dark:border-amber-800 fade-in">
                     <div class="flex items-start gap-4">
                         <div class="text-4xl">🏆</div>
@@ -267,10 +225,16 @@
     </div>
 </div>
 
-<!-- Toast container -->
 <div id="toastContainer" class="fixed bottom-5 right-5 z-50"></div>
 
 <script>
+    // ---------- Global State ----------
+    const API_BASE = "";  // Adjusted for local relative serving
+    let selectedCoverFile = null;
+    let stegoBlobUrl = null;
+    let radarChart = null;
+    let pollingInterval = null;
+
     // DOM Elements
     const themeToggle = document.getElementById('themeToggle');
     const dropzone = document.getElementById('dropzone');
@@ -293,20 +257,7 @@
     const dispCap = document.getElementById('dispCap');
     const toastContainer = document.getElementById('toastContainer');
 
-    let radarChart = null;
-    let selectedCoverFile = null;
-    let stegoBlobUrl = null;
-    const API_BASE = "";
-
-    // Helper to rename algorithm in leaderboard
-    function renameAlgorithm(entry) {
-        if (entry.name === "KRISHNA (Prime‑Seq)") {
-            entry.name = "KRISHNA (Adaptive Pixel)";
-        }
-        return entry;
-    }
-
-    // Toast notification
+    // ---------- Helper Functions ----------
     function showToast(message, type = 'success') {
         const toast = document.createElement('div');
         toast.className = `toast glass-modern rounded-xl px-5 py-3 shadow-lg flex items-center gap-3 ${type === 'error' ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`;
@@ -315,11 +266,13 @@
         setTimeout(() => toast.remove(), 4000);
     }
 
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
+    }
+
     // Dark mode
     if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
         document.documentElement.classList.add('dark');
-    } else {
-        document.documentElement.classList.remove('dark');
     }
     themeToggle.addEventListener('click', () => {
         document.documentElement.classList.toggle('dark');
@@ -328,16 +281,16 @@
 
     // Drag & drop
     dropzone.addEventListener('click', () => coverInput.click());
-    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
     dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
-    dropzone.addEventListener('drop', (e) => {
+    dropzone.addEventListener('drop', e => {
         e.preventDefault();
         dropzone.classList.remove('drag-over');
         const file = e.dataTransfer.files[0];
         if (file && file.type.startsWith('image/')) handleCoverFile(file);
         else showToast('Please drop a valid image file.', 'error');
     });
-    coverInput.addEventListener('change', (e) => { if (e.target.files[0]) handleCoverFile(e.target.files[0]); });
+    coverInput.addEventListener('change', e => { if (e.target.files[0]) handleCoverFile(e.target.files[0]); });
 
     function handleCoverFile(file) {
         selectedCoverFile = file;
@@ -358,7 +311,7 @@
     msgTextarea.addEventListener('input', updateMsgSize);
     updateMsgSize();
 
-    // Embedding
+    // ---------- Embedding (with Polling) ----------
     embedBtn.addEventListener('click', async () => {
         if (!selectedCoverFile) return showToast('Please select a cover image.', 'error');
         const message = msgTextarea.value;
@@ -372,80 +325,76 @@
         fd.append('image', selectedCoverFile);
         fd.append('message', message);
         fd.append('password', password);
+        
         try {
-            const res = await fetch(`${API_BASE}/api/hide`, { method: 'POST', body: fd });
-            if (!res.ok) {
-                const text = await res.text();
-                throw new Error(`Server Error (${res.status}): ${text.slice(0, 100)}`);
-            }
-            const data = await res.json();
-            if (!data.success) throw new Error(data.detail || 'Embedding failed');
+            const hideRes = await fetch(`${API_BASE}/api/hide`, { method: 'POST', body: fd });
+            if (!hideRes.ok) throw new Error(await hideRes.text());
+            const { task_id } = await hideRes.json();
             
-            placeholder.classList.add('hidden');
-            dashboard.classList.remove('hidden');
+            // Clear any existing polling
+            if (pollingInterval) clearInterval(pollingInterval);
             
-            const m = data.metrics;
-            dispPsnr.innerText = m.psnr;
-            dispSnr.innerText = m.snr;
-            dispMse.innerText = m.mse;
-            dispFdm.innerText = m.fdm;
-            dispCap.innerText = m.capacity_bpp;
-            
-            // Rename algorithm in leaderboard data
-            const renamedLeaderboard = data.leaderboard.map(renameAlgorithm);
-            renderLeaderboard(renamedLeaderboard);
-            renderRadar(renamedLeaderboard);
-            document.getElementById('recommendationText').innerHTML = data.recommendation.replace('KRISHNA (Prime‑Seq)', 'KRISHNA (Adaptive Pixel)') || 'No recommendation available.';
-            
-            const stegoUrl = API_BASE + data.stego_url;
-            const blobRes = await fetch(stegoUrl);
-            const blob = await blobRes.blob();
-            if (stegoBlobUrl) URL.revokeObjectURL(stegoBlobUrl);
-            stegoBlobUrl = URL.createObjectURL(blob);
-            document.getElementById('stegoPreview').src = stegoBlobUrl;
-            document.getElementById('downloadFilename').value = `stego_${new Date().toISOString().slice(0,19).replace(/:/g, '-')}`;
-            document.getElementById('downloadSection').classList.remove('hidden');
-            updateEstimatedFileSize();
-            
-            showToast('Embedding successful!');
-        } catch(err) {
+            pollingInterval = setInterval(async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/api/result/${task_id}`);
+                    const data = await res.json();
+                    if (data.status === 'done') {
+                        clearInterval(pollingInterval);
+                        pollingInterval = null;
+                        displayResults(data);
+                        embedBtn.disabled = false;
+                        embedBtn.innerHTML = '<i class="fas fa-chart-line"></i> Run Analytics & Embed';
+                        showToast('Embedding successful!');
+                    } else if (data.status === 'failed') {
+                        clearInterval(pollingInterval);
+                        pollingInterval = null;
+                        showToast('Embedding failed: ' + data.error, 'error');
+                        embedBtn.disabled = false;
+                        embedBtn.innerHTML = '<i class="fas fa-chart-line"></i> Run Analytics & Embed';
+                    }
+                } catch (err) {
+                    clearInterval(pollingInterval);
+                    pollingInterval = null;
+                    showToast('Polling error: ' + err.message, 'error');
+                    embedBtn.disabled = false;
+                    embedBtn.innerHTML = '<i class="fas fa-chart-line"></i> Run Analytics & Embed';
+                }
+            }, 2000);
+        } catch (err) {
             showToast('Error: ' + err.message, 'error');
-        } finally {
             embedBtn.disabled = false;
             embedBtn.innerHTML = '<i class="fas fa-chart-line"></i> Run Analytics & Embed';
         }
     });
 
-    // Extraction
-    revealBtn.addEventListener('click', async () => {
-        const file = stegoFileInput.files[0];
-        const key = extKeyInput.value;
-        if (!file || !key) return showToast('Please select a stego image and enter the key.', 'error');
+    function displayResults(data) {
+        const m = data.metrics;
+        dispPsnr.innerText = m.psnr;
+        dispSnr.innerText = m.snr;
+        dispMse.innerText = m.mse;
+        dispFdm.innerText = m.fdm;
+        dispCap.innerText = m.capacity_bpp;
         
-        revealBtn.innerHTML = '<div class="loading-spinner"></div> Decrypting...';
-        const fd = new FormData();
-        fd.append('image', file);
-        fd.append('password', key);
-        try {
-            const res = await fetch(`${API_BASE}/api/reveal`, { method: 'POST', body: fd });
-            if (!res.ok) {
-                const text = await res.text();
-                throw new Error(`Server Error (${res.status}): ${text.slice(0, 100)}`);
-            }
-            const data = await res.json();
-            if (!data.success) throw new Error(data.detail);
-            revealBox.classList.remove('hidden');
-            revealBox.innerHTML = `<i class="fas fa-envelope-open-text mr-2"></i> ${escapeHtml(data.message)}`;
-            showToast('Message extracted successfully!');
-        } catch(err) {
-            showToast('Extraction failed: ' + err.message, 'error');
-            revealBox.classList.add('hidden');
-        } finally {
-            revealBtn.innerHTML = '<i class="fas fa-unlock-alt"></i> Reveal Hidden Message';
-        }
-    });
-
-    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m) { if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+        renderLeaderboard(data.leaderboard);
+        renderRadar(data.leaderboard);
+        document.getElementById('recommendationText').innerHTML = data.recommendation;
+        
+        // Fetch stego image using file_id
+        const imgUrl = `${API_BASE}/api/image/${data.file_id}`;
+        fetch(imgUrl)
+            .then(res => res.blob())
+            .then(blob => {
+                if (stegoBlobUrl) URL.revokeObjectURL(stegoBlobUrl);
+                stegoBlobUrl = URL.createObjectURL(blob);
+                document.getElementById('stegoPreview').src = stegoBlobUrl;
+                document.getElementById('downloadSection').classList.remove('hidden');
+                updateEstimatedFileSize();
+            })
+            .catch(err => showToast('Failed to load stego image: ' + err.message, 'error'));
+        
+        placeholder.classList.add('hidden');
+        dashboard.classList.remove('hidden');
+    }
 
     function renderLeaderboard(list) {
         const tbody = document.getElementById('leaderboardBody');
@@ -478,30 +427,53 @@
             borderColor: m.is_ours ? '#3b82f6' : '#94a3b8',
             backgroundColor: m.is_ours ? 'rgba(59,130,246,0.2)' : 'rgba(148,163,184,0.1)',
             pointRadius: 4,
-            pointHoverRadius: 6,
-            tension: 0.1
+            pointHoverRadius: 6
         }));
         radarChart = new Chart(ctx, {
             type: 'radar',
-            data: { labels: ['PSNR', 'SNR', '1-MSE', '1-FDM', 'Capacity'], datasets: datasets },
-            options: { responsive: true, maintainAspectRatio: true, scales: { r: { min: 0, max: 1, ticks: { stepSize: 0.2 } } }, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } } } }
+            data: { labels: ['PSNR', 'SNR', '1-MSE', '1-FDM', 'Capacity'], datasets },
+            options: { responsive: true, maintainAspectRatio: true, scales: { r: { min: 0, max: 1 } } }
         });
     }
 
-    // Download logic
+    // ---------- Extraction ----------
+    revealBtn.addEventListener('click', async () => {
+        const file = stegoFileInput.files[0];
+        const key = extKeyInput.value;
+        if (!file || !key) return showToast('Please select a stego image and enter the key.', 'error');
+        
+        revealBtn.innerHTML = '<div class="loading-spinner"></div> Decrypting...';
+        const fd = new FormData();
+        fd.append('image', file);
+        fd.append('password', key);
+        try {
+            const res = await fetch(`${API_BASE}/api/reveal`, { method: 'POST', body: fd });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.detail || 'Extraction failed');
+            revealBox.classList.remove('hidden');
+            revealBox.innerHTML = `<i class="fas fa-envelope-open-text mr-2"></i> ${escapeHtml(data.message)}`;
+            showToast('Message extracted successfully!');
+        } catch (err) {
+            showToast('Extraction failed: ' + err.message, 'error');
+            revealBox.classList.add('hidden');
+        } finally {
+            revealBtn.innerHTML = '<i class="fas fa-unlock-alt"></i> Reveal Hidden Message';
+        }
+    });
+
+    // ---------- Download Logic ----------
     const downloadFormatSelect = document.getElementById('downloadFormat');
     const qualityControlDiv = document.getElementById('qualityControl');
     const qualitySlider = document.getElementById('jpegQuality');
     const qualityValueSpan = document.getElementById('qualityValue');
-    const downloadFilenameInput = document.getElementById('downloadFilename');
     const downloadBtnEnhanced = document.getElementById('downloadBtnEnhanced');
     const copyImageBtn = document.getElementById('copyImageBtn');
     const stegoFileSizeSpan = document.getElementById('stegoFileSize');
     const stegoPreview = document.getElementById('stegoPreview');
+    const downloadFilenameInput = document.getElementById('downloadFilename');
 
     downloadFormatSelect.addEventListener('change', function() {
-        const format = this.value;
-        qualityControlDiv.classList.toggle('hidden', !(format === 'image/jpeg' || format === 'image/webp'));
+        qualityControlDiv.classList.toggle('hidden', !(this.value === 'image/jpeg' || this.value === 'image/webp'));
         updateEstimatedFileSize();
     });
     qualitySlider.addEventListener('input', function() {
@@ -531,8 +503,7 @@
             const format = downloadFormatSelect.value;
             const quality = parseFloat(qualitySlider.value);
             const blob = await convertImageBlob(stegoBlobUrl, format, quality);
-            const sizeKB = (blob.size / 1024).toFixed(1);
-            stegoFileSizeSpan.innerText = `${sizeKB} KB (${format.split('/')[1]})`;
+            stegoFileSizeSpan.innerText = `${(blob.size / 1024).toFixed(1)} KB (${format.split('/')[1]})`;
         } catch(e) { console.warn(e); }
     }
 
@@ -559,8 +530,9 @@
             URL.revokeObjectURL(url);
             stegoFileSizeSpan.innerText = `${(blob.size/1024).toFixed(1)} KB (${ext.toUpperCase()})`;
             showToast('Image saved successfully!');
-        } catch(err) { showToast('Conversion failed: ' + err.message, 'error'); }
-        finally {
+        } catch(err) {
+            showToast('Conversion failed: ' + err.message, 'error');
+        } finally {
             downloadBtnEnhanced.innerHTML = '<i class="fas fa-download"></i> Save';
             downloadBtnEnhanced.disabled = false;
         }
@@ -574,14 +546,16 @@
             const blob = await convertImageBlob(stegoBlobUrl, format, quality);
             await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
             showToast('Image copied to clipboard!');
-        } catch(err) { showToast('Copy failed: ' + err.message, 'error'); }
+        } catch(err) {
+            showToast('Copy failed: ' + err.message, 'error');
+        }
     });
 
     stegoPreview.addEventListener('click', () => {
         if (stegoBlobUrl) window.open(stegoBlobUrl);
     });
 
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && e.key === 's' && stegoBlobUrl) {
             e.preventDefault();
             downloadBtnEnhanced.click();
